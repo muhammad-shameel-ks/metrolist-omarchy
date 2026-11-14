@@ -1,0 +1,221 @@
+name: Metrolist Omarchy
+
+"on":
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [upstream-release]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omarchy-linux-build
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: MetrolistGroup/Metrolist
+
+jobs:
+  release:
+    name: Build latest upstream Linux release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out automation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Resolve upstream latest release
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$(gh api "repos/${UPSTREAM_REPO}/releases/latest" --jq .tag_name)"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Unexpected upstream tag: $tag" >&2
+            exit 1
+          }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Upstream latest release: $tag"
+
+      - name: Check existing release
+        id: state
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft" 2>/dev/null; then
+            if [ "$(cat "$RUNNER_TEMP/draft")" = "false" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Published release $TAG already exists; nothing to do."
+              exit 0
+            fi
+            echo "Removing stale draft release $TAG."
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag=false
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 25
+        if: steps.state.outputs.skip != 'true'
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Set up Gradle
+        if: steps.state.outputs.skip != 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Check out upstream at release tag
+        if: steps.state.outputs.skip != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: MetrolistGroup/Metrolist
+          ref: ${{ steps.upstream.outputs.tag }}
+          path: src
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Apply Omarchy patch
+        if: steps.state.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          git -C src apply --verbose "$GITHUB_WORKSPACE/patches/omarchy.patch"
+          grep -Fq 'osName.contains("Linux", ignoreCase = true) -> true' \
+            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt
+          ! grep -Fq 'Startup rejects Omarchy.' src/docs/install/linux.md
+
+      - name: Point update checks at this repository
+        if: steps.state.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          sed -i "s|https://api.github.com/repos/MetrolistGroup/Metrolist|https://api.github.com/repos/${GITHUB_REPOSITORY}|g" \
+            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/update/DesktopUpdateManager.kt \
+            src/shared/src/commonMain/kotlin/com/metrolist/shared/update/LatestRelease.kt
+          sed -i "s|https://github.com/MetrolistGroup/Metrolist|https://github.com/${GITHUB_REPOSITORY}|g" \
+            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/update/DesktopUpdateManager.kt \
+            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/ui/components/DesktopMenuBar.kt
+          grep -Fq "api.github.com/repos/${GITHUB_REPOSITORY}" \
+            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/update/DesktopUpdateManager.kt
+
+      - name: Install runtime dependencies for smoke test
+        if: steps.state.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth scrot imagemagick libgl1-mesa-dri \
+            libasound2t64 libdrm2 libegl1 libfontconfig1 libfreetype6 \
+            libgl1 libpulse0 libva-drm2 libva2 libx11-6 libxcb-shm0 \
+            libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libsecret-1-0
+
+      - name: Build AppImage
+        if: steps.state.outputs.skip != 'true'
+        working-directory: src
+        env:
+          CARGO_BUILD_JOBS: "2"
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LYPRIO_BASE_URL: ${{ secrets.LYPRIO_BASE_URL }}
+          LYPRIO_HMAC_KEY: ${{ secrets.LYPRIO_HMAC_KEY }}
+        run: ./scripts/build_appimage.sh
+
+      - name: Collect AppImage
+        if: steps.state.outputs.skip != 'true'
+        id: package
+        working-directory: src
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^appVersion=//p' gradle.properties)"
+          test -n "$version"
+          out="dist/metrolist-desktop-linux-x64-${version}.AppImage"
+          mv dist/Metrolist.AppImage "$out"
+          chmod +x "$out"
+          file "$out" | grep -Eiq 'x86-64|x86_64'
+          echo "path=$out" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Omarchy gate is gone
+        if: steps.state.outputs.skip != 'true'
+        run: ./scripts/verify-omarchy.sh "src/${{ steps.package.outputs.path }}"
+
+      - name: Smoke test AppImage
+        if: steps.state.outputs.skip != 'true'
+        working-directory: src
+        env:
+          PACKAGE_PATH: ${{ steps.package.outputs.path }}
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          SKIKO_RENDER_API: SOFTWARE
+          SKIKO_WAYLAND: "0"
+        run: xvfb-run -a -s '-screen 0 1440x1000x24' python3 scripts/desktop_smoke.py "$PACKAGE_PATH" --output "$RUNNER_TEMP/desktop-smoke"
+
+      - name: Build source archive
+        if: steps.state.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          set -euo pipefail
+          tar --exclude-vcs --exclude=.gradle --exclude=build --exclude=dist \
+            --exclude=tools/appimagetool.AppImage \
+            -czf "source-${TAG}.tar.gz" -C src .
+
+      - name: Generate checksums
+        if: steps.state.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          set -euo pipefail
+          app="src/${{ steps.package.outputs.path }}"
+          {
+            (cd "$(dirname "$app")" && sha256sum "$(basename "$app")")
+            sha256sum "source-${TAG}.tar.gz"
+          } > SHA256SUMS
+
+      - name: Publish release
+        if: steps.state.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.upstream.outputs.tag }}
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Unofficial Omarchy-enabled Linux x64 build of Metrolist ${TAG}."
+            echo
+            echo "- Upstream release: https://github.com/${UPSTREAM_REPO}/releases/tag/${TAG}"
+            echo "- Patch: \`patches/omarchy.patch\` (disables the Linux platform gate; no other behaviour changes)"
+            echo "- Built from the upstream tag on Ubuntu 24.04 with JDK 25"
+            echo "- Source: attached \`source-${TAG}.tar.gz\`"
+            echo
+            echo "---"
+            echo
+            gh api "repos/${UPSTREAM_REPO}/releases/tags/${TAG}" --jq .body || true
+          } > "$notes"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "Metrolist ${TAG} (Omarchy build)" \
+            --notes-file "$notes"
+          gh release upload "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            "src/${{ steps.package.outputs.path }}" \
+            "source-${TAG}.tar.gz" \
+            SHA256SUMS
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+      - name: Summarize
+        if: always()
+        run: |
+          {
+            echo "### Metrolist Omarchy"
+            echo
+            echo "- Upstream tag: ${{ steps.upstream.outputs.tag }}"
+            echo "- AppImage: ${{ steps.package.outputs.path }}"
+            echo "- Version: ${{ steps.package.outputs.version }}"
+          } >> "$GITHUB_STEP_SUMMARY"

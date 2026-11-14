@@ -1,0 +1,27 @@
+diff --git a/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt b/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt
+index fdad157..a88003f 100644
+--- a/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt
++++ b/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt
+@@ -12,7 +12,8 @@ internal fun isDesktopPlatformSupported(
+ ): Boolean =
+     when {
+         osName.startsWith("Windows", ignoreCase = true) -> windowsBuild >= WINDOWS_10_BUILD
+-        osName.contains("Linux", ignoreCase = true) -> !omarchy
++        // Omarchy-enabled build: the upstream distribution gate is intentionally disabled.
++        osName.contains("Linux", ignoreCase = true) -> true
+         else -> true
+     }
+ 
+diff --git a/docs/install/linux.md b/docs/install/linux.md
+index 8054a72..0164eb0 100644
+--- a/docs/install/linux.md
++++ b/docs/install/linux.md
+@@ -6,7 +6,7 @@ Release AppImages target x64 and ARM64 on glibc-based distributions. The packagi
+ 
+ Choose x64 for `uname -m` output `x86_64`, or ARM64 for `aarch64`. Get the matching package through [the download channels](README.md#get-the-package).
+ 
+-Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Audio needs ALSA integration with your audio server. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup). Startup rejects Omarchy.
++Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Audio needs ALSA integration with your audio server. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup).
+ 
+ ## Install and verify
+ 
