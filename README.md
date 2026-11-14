@@ -22,6 +22,16 @@ Upstream documents the rejection in `docs/install/linux.md` and closed the quest
 The reason given there is political, not technical.
 This repository keeps the app buildable for Omarchy users without touching any other behaviour.
 
+## Neutrality
+
+This repository is not affiliated with DHH, Omarchy, or MetrolistGroup, and it does not endorse anyone's politics.
+
+I use Omarchy myself. That is not an endorsement of DHH or his politics, and this repository is not a statement for or against MetrolistGroup's decision either.
+
+Open source software should be usable on its technical merits, not gated by the politics of a distribution's creator or a maintainer's boycott. The license already grants everyone the freedom to use, study, modify, and redistribute the code; a hard-coded OS check removes that freedom without a technical reason.
+
+The only goal here is to keep the same Metrolist build available to Omarchy users. No support for, or opposition to, any person or group is implied. If you want the official upstream build and policy, use upstream.
+
 ## How it works
 
 `.github/workflows/sync-and-build.yml` runs hourly and on manual dispatch:
