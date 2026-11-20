@@ -86,10 +86,22 @@ jobs:
         if: steps.state.outputs.skip != 'true'
         run: |
           set -euo pipefail
-          git -C src apply --verbose "$GITHUB_WORKSPACE/patches/omarchy.patch"
-          grep -Fq 'osName.contains("Linux", ignoreCase = true) -> true' \
-            src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/utils/DesktopPlatformSupport.kt
-          ! grep -Fq 'Startup rejects Omarchy.' src/docs/install/linux.md
+          src_kt=src/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
+          fail() { echo "::error::$1"; exit 1; }
+
+          git -C src apply --verbose "$GITHUB_WORKSPACE/patches/omarchy.patch" || fail \
+            "patches/omarchy.patch no longer applies to this upstream tag. Upstream moved the Omarchy gate again: regenerate the patch against the new sources and update the assertions below."
+
+          # Assert on the behaviour we remove, not on the exact line we replaced.
+          # The gate lived in isDesktopPlatformSupported() until v14.0.1 moved it
+          # into runDesktopApp(); the old line-based grep kept passing on a tree
+          # where the gate was fully live.
+          grep -Fq 'Omarchy-enabled build' "$src_kt" || fail \
+            "patch marker missing from Main.kt"
+          ! grep -qE 'isOmarchy\(\)[[:space:]]*\)?[[:space:]]*exitOnOmarchy\(\)' "$src_kt" || fail \
+            "startup gate is still present in Main.kt"
+          ! grep -Fq 'Startup rejects Omarchy.' src/docs/install/linux.md || fail \
+            "docs still advertise the Omarchy rejection"
 
       - name: Point update checks at this repository
         if: steps.state.outputs.skip != 'true'
