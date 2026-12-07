@@ -100,7 +100,11 @@ jobs:
             "patch marker missing from Main.kt"
           ! grep -qE 'isOmarchy\(\)[[:space:]]*\)?[[:space:]]*exitOnOmarchy\(\)' "$src_kt" || fail \
             "startup gate is still present in Main.kt"
-          ! grep -Fq 'Startup rejects Omarchy.' src/docs/install/linux.md || fail \
+          # Match the phrase, not the sentence: v14.1.0 reworded it to
+          # "Startup rejects Omarchy when `os-release` identifies it...", so the old
+          # 'Startup rejects Omarchy.' grep (with a full stop) passed on a tree that
+          # still advertised the rejection.
+          ! grep -Fq 'Startup rejects Omarchy' src/docs/install/linux.md || fail \
             "docs still advertise the Omarchy rejection"
 
       - name: Point update checks at this repository
