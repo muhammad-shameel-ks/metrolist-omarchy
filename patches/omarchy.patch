@@ -1,35 +1,35 @@
 diff --git a/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt b/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
-index 788d421..1f762b8 100644
+index 408e0c6..209f95a 100644
 --- a/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
 +++ b/desktopApp/src/jvmMain/kotlin/com/metrolist/desktop/Main.kt
-@@ -149,7 +149,6 @@ import com.metrolist.desktop.utils.configureDesktopJvmErrorFile
+@@ -158,7 +158,6 @@ import com.metrolist.desktop.utils.configureDesktopJvmErrorFile
  import com.metrolist.desktop.utils.configureLinuxWebKitRenderer
  import com.metrolist.desktop.utils.desktopRenderApiOverride
  import com.metrolist.desktop.utils.isDesktopPlatformSupported
 -import com.metrolist.desktop.utils.isOmarchy
  import com.metrolist.desktop.utils.openStopOmarchy
- import com.metrolist.desktop.web.DesktopWebViewError
- import com.metrolist.desktop.window.IconResources
-@@ -858,7 +857,9 @@ private fun exitOnOmarchy(): Nothing {
+ import com.metrolist.desktop.window.DesktopContentVisibility
+ import com.metrolist.desktop.window.DesktopWindow
+@@ -1005,7 +1004,9 @@ private fun DrawScope.drawIconForeground(
  }
  
  private fun runDesktopApp(args: Array<String>) {
 -    if (OsUtil.isLinux && isOmarchy()) exitOnOmarchy()
 +    // Omarchy-enabled build: the upstream distribution gate is intentionally disabled.
 +    // Upstream v14.0.1 moved this block out of isDesktopPlatformSupported() and into
-+    // this call site. If it moves again, neutralise it wherever it lands.
++    // this call site; retargeted for v14.1.0. If it moves again, neutralise it wherever it lands.
      if (!isDesktopPlatformSupported()) {
          exitWithStartupMessage(runBlocking { getString(Res.string.desktop_platform_unsupported) })
      }
 diff --git a/docs/install/linux.md b/docs/install/linux.md
-index af13068..c868b69 100644
+index 4c931d1..4130a08 100644
 --- a/docs/install/linux.md
 +++ b/docs/install/linux.md
 @@ -6,7 +6,7 @@ Release AppImages target x64 and ARM64 on glibc-based distributions. The packagi
  
  Choose x64 for `uname -m` output `x86_64`, or ARM64 for `aarch64`. Get the matching package through [the download channels](README.md#get-the-package).
  
--Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Audio needs ALSA integration with your audio server. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup). Startup rejects Omarchy, detected from its packages, install directories, environment, pacman repository or `os-release`, and links to [stopomarchy.org](https://stopomarchy.org/).
+-Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Audio needs ALSA integration with your audio server. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup). Startup rejects Omarchy when `os-release` identifies it or its `omarchy-version` tool exists in a standard install path or under `OMARCHY_PATH`, and links to [stopomarchy.org](https://stopomarchy.org/). Configuration directories, pacman repository entries and environment paths without the tool do not trigger rejection.
 +Use X11 or XWayland. Login needs GTK3/WebKitGTK 4.1. Saved credentials need Secret Service, libsecret, `secret-tool` and `dbus-send`. Audio needs ALSA integration with your audio server. See [Linux setup](../desktop.md#linux-login) and [audio setup](../desktop.md#linux-audio-setup).
  
  ## Install and verify
