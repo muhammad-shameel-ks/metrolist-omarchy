@@ -100,7 +100,7 @@ jobs:
             "patch marker missing from Main.kt"
           ! grep -qE 'isOmarchy\(\)[[:space:]]*\)?[[:space:]]*exitOnOmarchy\(\)' "$src_kt" || fail \
             "startup gate is still present in Main.kt"
-          ! grep -Fq 'Startup rejects Omarchy.' src/docs/install/linux.md || fail \
+          ! grep -Fq 'Startup rejects Omarchy' src/docs/install/linux.md || fail \
             "docs still advertise the Omarchy rejection"
 
       - name: Point update checks at this repository
