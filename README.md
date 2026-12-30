@@ -17,7 +17,8 @@ Verify it against the `SHA256SUMS` asset from the same release.
 
 ## Why this exists
 
-Metrolist 14.0.0 hard-codes a Linux distribution gate in `DesktopPlatformSupport.kt`: on Linux, `isDesktopPlatformSupported()` returns `!isOmarchy()`, and `isOmarchy()` matches `ID=omarchy` in `/etc/os-release`, a non-blank `OMARCHY_PATH`, or an `/usr/share/omarchy` directory.
+Metrolist hard-codes a Linux distribution gate: in v14.0.0 it was `isDesktopPlatformSupported()` returning `!isOmarchy()`, and since v14.0.1 it sits in `runDesktopApp()` in `Main.kt` (`if (OsUtil.isLinux && isOmarchy()) exitOnOmarchy()`).
+`isOmarchy()` matches `ID=omarchy` in `/etc/os-release`, an `omarchy-version` tool in a standard install path or under `OMARCHY_PATH`.
 Upstream documents the rejection in `docs/install/linux.md` and closed the question in [issue #4552](https://github.com/MetrolistGroup/Metrolist/issues/4552).
 The reason given there is political, not technical.
 This repository keeps the app buildable for Omarchy users without touching any other behaviour.
@@ -41,10 +42,11 @@ The only goal here is to keep the same Metrolist build available to Omarchy user
 3. Check out the upstream tag and its submodules.
 4. Apply `patches/omarchy.patch`.
 5. Repoint update and issue links from upstream to this repository.
-6. Build the AppImage with the upstream `scripts/build_appimage.sh` (JDK 25, Gradle 9.8.2, appimagetool 1.9.1).
-7. Assert with a JVM reflection check that `isDesktopPlatformSupported("Linux", 0, true)` is now true.
-8. Smoke test the AppImage under Xvfb.
-9. Publish a draft release, upload the AppImage, source tarball, and checksums, then publish it as latest.
+6. Build the minimal desktop FFmpeg natives upstream's CI expects with `scripts/build-ffmpeg.sh` (the same pinned ubuntu:22.04 build as upstream's `.github/actions/desktop-ffmpeg` action) and export `METROLIST_FFMPEG_JAR` for Gradle.
+7. Build the AppImage with the upstream `scripts/build_appimage.sh` (JDK 25, Gradle 9.9.4, appimagetool 1.9.1).
+8. Assert with a JVM reflection check that `isDesktopPlatformSupported` accepts Linux and that `MainKt` no longer references `isOmarchy`.
+9. Smoke test the AppImage under Xvfb.
+10. Publish a draft release, upload the AppImage, source tarball, and checksums, then publish it as latest.
 
 The patch is deliberately tiny: it disables the platform gate and removes the corresponding docs sentence.
 Everything else, including the app identity and package name, stays upstream.

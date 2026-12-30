@@ -127,6 +127,41 @@ jobs:
             libgl1 libpulse0 libva-drm2 libva2 libx11-6 libxcb-shm0 \
             libwebkit2gtk-4.1-0 libjavascriptcoregtk-4.1-0 libsecret-1-0
 
+      # Upstream v14.2.x builds desktop FFmpeg natively in CI and hands Gradle a
+      # prebuilt JAR through METROLIST_FFMPEG_JAR. These steps mirror
+      # .github/actions/desktop-ffmpeg from the upstream tag, adapted to the
+      # src/ checkout layout used here.
+      - name: Restore desktop FFmpeg natives
+        id: ffmpeg-cache
+        if: steps.state.outputs.skip != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: src/dist/ffmpeg
+          key: desktop-ffmpeg-v1-${{ runner.os }}-${{ runner.arch }}-container-linux-x86_64-${{ hashFiles('src/scripts/ffmpeg/**', 'scripts/build-ffmpeg.sh', 'src/scripts/desktop-native-image/verify_linux_audio.py', 'src/shared/src/desktopTest/resources/ffmpeg/aac-140.m4a') }}
+
+      - name: Build desktop FFmpeg natives
+        if: steps.state.outputs.skip != 'true' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-ffmpeg.sh
+
+      - name: Save desktop FFmpeg natives
+        if: steps.state.outputs.skip != 'true' && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: src/dist/ffmpeg
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
+      - name: Export FFmpeg JAR for Gradle
+        if: steps.state.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          jars=("$GITHUB_WORKSPACE"/src/dist/ffmpeg/ffmpeg-*-linux-x86_64-*.jar)
+          if [[ ${#jars[@]} != 1 || ! -f "${jars[0]}" ]]; then
+            echo "Expected one minimal FFmpeg JAR for linux-x86_64" >&2
+            exit 1
+          fi
+          echo "METROLIST_FFMPEG_JAR=${jars[0]}" >> "$GITHUB_ENV"
+          echo "FFmpeg JAR: ${jars[0]}"
+
       - name: Build AppImage
         if: steps.state.outputs.skip != 'true'
         working-directory: src
